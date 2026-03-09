@@ -3,6 +3,7 @@ const UI_SETTINGS_KEY = "ttUiSettings";
 const PROFILE_OVERRIDES_KEY = "ttProfileOverrides";
 const API_BASE = window.location.port === "3000" ? "" : "http://localhost:3000";
 const API_BASE_FALLBACKS = ["", "http://localhost:3000", "http://127.0.0.1:3000"];
+const CLIENT_IDLE_TIMEOUT_MS = Number(window.localStorage.getItem("ttSessionIdleMs") || 1000 * 60 * 30);
 
 const byId = (id) => document.getElementById(id);
 
@@ -15,6 +16,8 @@ const authSubmit = byId("authSubmit");
 const authMessage = byId("authMessage");
 const logoutBtn = byId("logout");
 const authTitle = byId("authTitle");
+const authBrandBadge = byId("authBrandBadge");
+const authBrandImage = byId("authBrandImage");
 
 const sideItems = Array.from(document.querySelectorAll(".side-item"));
 const pages = Array.from(document.querySelectorAll(".page"));
@@ -371,23 +374,39 @@ function loadUiSettings() {
 function applySettings() {
   if (brandName) brandName.textContent = uiSettings.brandName;
   if (authTitle) authTitle.textContent = uiSettings.brandName;
+
   if (brandBadge) {
     brandBadge.textContent = uiSettings.logoMode === "emoji" ? (uiSettings.logoEmoji || "??") : (uiSettings.badgeInitial || "I");
     brandBadge.style.backgroundColor = hexToRgba(uiSettings.logoBgColor, uiSettings.logoBgAlpha);
-    brandBadge.style.border = `1px solid ${hexToRgba(uiSettings.logoBgColor, Math.max(uiSettings.logoBgAlpha, 0.35))}`;
+    brandBadge.style.border = "1px solid " + hexToRgba(uiSettings.logoBgColor, Math.max(uiSettings.logoBgAlpha, 0.35));
+  }
+  if (authBrandBadge) {
+    authBrandBadge.textContent = uiSettings.logoMode === "emoji" ? (uiSettings.logoEmoji || "??") : (uiSettings.badgeInitial || "I");
+    authBrandBadge.style.backgroundColor = hexToRgba(uiSettings.logoBgColor, uiSettings.logoBgAlpha);
+    authBrandBadge.style.border = "1px solid " + hexToRgba(uiSettings.logoBgColor, Math.max(uiSettings.logoBgAlpha, 0.35));
   }
 
   document.documentElement.style.setProperty("--accent", uiSettings.accent);
-  document.documentElement.style.setProperty("--accent-soft", `${uiSettings.accent}33`);
+  document.documentElement.style.setProperty("--accent-soft", uiSettings.accent + "33");
   document.body.classList.toggle("theme-light", uiSettings.theme === "light");
 
   const useImage = uiSettings.logoMode === "upload" && uploadedLogoDataUrl;
+  const authUseImage = Boolean(uploadedLogoDataUrl);
+
   if (brandImage) {
     brandImage.classList.toggle("hidden", !useImage);
     if (useImage) brandImage.src = uploadedLogoDataUrl;
   }
+  if (authBrandImage) {
+    authBrandImage.classList.toggle("hidden", !authUseImage);
+    if (authUseImage) authBrandImage.src = uploadedLogoDataUrl;
+  }
+
   if (brandBadge) {
     brandBadge.classList.toggle("hidden", !!useImage);
+  }
+  if (authBrandBadge) {
+    authBrandBadge.classList.toggle("hidden", !!authUseImage);
   }
 }
 
@@ -729,6 +748,21 @@ function showAuth() {
   setMessage("");
 
 }
+function stopIdleTimer() {
+  if (idleTimerId) {
+    clearTimeout(idleTimerId);
+    idleTimerId = null;
+  }
+}
+
+function resetIdleTimer() {
+  stopIdleTimer();
+  if (!getToken()) return;
+  idleTimerId = setTimeout(async () => {
+    await handleLogout(true);
+  }, CLIENT_IDLE_TIMEOUT_MS);
+}
+
 async function handleAuthAction() {
   const username = (usernameInput && usernameInput.value || "").trim();
   const password = passwordInput ? passwordInput.value : "";
@@ -769,7 +803,7 @@ if (authForm) {
 }
 
 
-async function handleLogout() {
+async function handleLogout(isIdle = false) {
   const token = getToken();
   try {
     if (token) {
@@ -822,6 +856,12 @@ if (sidebarUserTrigger) {
   });
 }
 
+const idleEvents = ["click", "keydown", "mousemove", "scroll", "touchstart"];
+idleEvents.forEach((eventName) => {
+  document.addEventListener(eventName, () => {
+    if (getToken()) resetIdleTimer();
+  }, { passive: true });
+});
 document.addEventListener("click", (event) => {
   if (!sidebarUser || !sidebarUserMenu) return;
   if (!sidebarUser.contains(event.target)) {

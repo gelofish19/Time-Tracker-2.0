@@ -12,8 +12,13 @@
 <body>
   <section id="authView" class="auth-shell">
     <div class="auth-card">
-      <h1 id="authTitle">Time Tracker</h1>
-      <p class="muted">Sign in to continue.</p>
+      <div class="auth-brand">
+        <div class="auth-brand-logo-wrap">
+          <span id="authBrandBadge" class="auth-brand-badge">I</span>
+          <img id="authBrandImage" class="auth-brand-image hidden" alt="Brand logo">
+        </div>
+        <p id="authTitle" class="auth-brand-name">Time Tracker</p>
+      </div>
 
       <form id="authForm" novalidate>
         <label for="username">Username</label>

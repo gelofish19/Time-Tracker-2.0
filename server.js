@@ -4,14 +4,19 @@ const path = require("path");
 const crypto = require("crypto");
 
 const PORT = Number(process.env.PORT || 3000);
-const OWNER_SETUP_KEY = process.env.OWNER_SETUP_KEY || "admin123";
+const OWNER_SETUP_KEY = String(process.env.OWNER_SETUP_KEY || "").trim();
 const ROOT_DIR = __dirname;
 const DATA_DIR = path.join(ROOT_DIR, "data");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
-const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
+const ACTIVITY_LOG_FILE = path.join(DATA_DIR, "activity.log.jsonl");
+const SESSION_TTL_MS = Number(process.env.SESSION_TTL_MS || 1000 * 60 * 60 * 24 * 7);
+const SESSION_IDLE_TIMEOUT_MS = Number(process.env.SESSION_IDLE_TIMEOUT_MS || 1000 * 60 * 30);
+const LOGIN_MAX_ATTEMPTS = Number(process.env.LOGIN_MAX_ATTEMPTS || 5);
+const LOGIN_LOCK_MS = Number(process.env.LOGIN_LOCK_MS || 1000 * 60 * 15);
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
 
 const sessions = new Map();
+const loginAttempts = new Map();
 
 function ensureStorage() {
   if (!fs.existsSync(DATA_DIR)) {
@@ -19,6 +24,9 @@ function ensureStorage() {
   }
   if (!fs.existsSync(USERS_FILE)) {
     fs.writeFileSync(USERS_FILE, "{}", "utf8");
+  }
+  if (!fs.existsSync(ACTIVITY_LOG_FILE)) {
+    fs.writeFileSync(ACTIVITY_LOG_FILE, "", "utf8");
   }
 }
 
@@ -113,14 +121,30 @@ function getBearerToken(req) {
   return header.slice(7).trim();
 }
 
-function getSession(token) {
+function getSession(token, options = {}) {
   if (!token) return null;
   const session = sessions.get(token);
   if (!session) return null;
 
-  if (Date.now() > session.expiresAt) {
+  const now = Date.now();
+  const touch = options.touch !== false;
+
+  if (SESSION_IDLE_TIMEOUT_MS > 0 && now - (session.lastSeenAt || session.createdAt || now) > SESSION_IDLE_TIMEOUT_MS) {
     sessions.delete(token);
     return null;
+  }
+
+  if (session.expiresAt && now > session.expiresAt) {
+    sessions.delete(token);
+    return null;
+  }
+
+  if (touch) {
+    session.lastSeenAt = now;
+    if (SESSION_TTL_MS > 0) {
+      session.expiresAt = now + SESSION_TTL_MS;
+    }
+    sessions.set(token, session);
   }
 
   return session;
@@ -188,6 +212,57 @@ function validateProfileInput(profile) {
   return null;
 }
 
+
+function getRequestIp(req) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return forwarded || req.socket.remoteAddress || "unknown";
+}
+
+function appendActivity(event) {
+  try {
+    ensureStorage();
+    fs.appendFileSync(ACTIVITY_LOG_FILE, JSON.stringify(event) + "\n", "utf8");
+  } catch (_error) {
+    // do not block auth flow on logging failure
+  }
+}
+
+function logActivity(req, action, payload = {}) {
+  appendActivity({
+    ts: new Date().toISOString(),
+    action,
+    ip: getRequestIp(req),
+    ...payload
+  });
+}
+
+function getAttemptState(username) {
+  const key = normalizeUsername(username);
+  if (!key) return { key: "", attempts: 0, lockedUntil: 0 };
+  const state = loginAttempts.get(key) || { attempts: 0, lockedUntil: 0 };
+  if (state.lockedUntil && state.lockedUntil <= Date.now()) {
+    loginAttempts.delete(key);
+    return { key, attempts: 0, lockedUntil: 0 };
+  }
+  return { key, attempts: state.attempts || 0, lockedUntil: state.lockedUntil || 0 };
+}
+
+function registerLoginFailure(username) {
+  const key = normalizeUsername(username);
+  if (!key) return { attempts: 0, lockedUntil: 0 };
+
+  const state = getAttemptState(key);
+  const attempts = state.attempts + 1;
+  const lockedUntil = attempts >= LOGIN_MAX_ATTEMPTS ? Date.now() + LOGIN_LOCK_MS : 0;
+  const next = { attempts: lockedUntil ? 0 : attempts, lockedUntil };
+  loginAttempts.set(key, next);
+  return next;
+}
+
+function clearLoginFailures(username) {
+  const key = normalizeUsername(username);
+  if (key) loginAttempts.delete(key);
+}
 function serveStatic(req, res) {
   const requestPath = req.url === "/" ? "/index.html" : decodeURIComponent(req.url.split("?")[0]);
   const absolutePath = path.normalize(path.join(ROOT_DIR, requestPath));
@@ -250,7 +325,13 @@ async function handleApi(req, res) {
       return;
     }
 
+    if (!OWNER_SETUP_KEY) {
+      sendJson(res, 503, { error: "Owner setup key is not configured on server." });
+      return;
+    }
+
     if (setupKey !== OWNER_SETUP_KEY) {
+      logActivity(req, "owner_register_failed", { actor: username || "unknown", success: false, reason: "invalid_setup_key" });
       sendJson(res, 403, { error: "Invalid owner setup key." });
       return;
     }
@@ -276,6 +357,7 @@ async function handleApi(req, res) {
     users[username] = { salt, hash, role: "owner", profile: { firstName: "", lastName: "", fullName: "", position: "", email: "", imageUrl: "" }, createdAt: new Date().toISOString() };
     writeUsers(users);
 
+    logActivity(req, "owner_registered", { actor: username, success: true });
     sendJson(res, 201, { ok: true });
     return;
   }
@@ -318,6 +400,7 @@ async function handleApi(req, res) {
     users[username] = { salt, hash, role: safeRole, profile: { firstName: "", lastName: "", fullName: "", position: "", email: "", imageUrl: "" }, createdAt: new Date().toISOString() };
     writeUsers(users);
 
+    logActivity(req, "user_created", { actor: session.username, target: username, role: safeRole, success: true });
     sendJson(res, 201, { ok: true });
     return;
   }
@@ -369,6 +452,7 @@ async function handleApi(req, res) {
     users[username] = user;
     writeUsers(users);
 
+    logActivity(req, "password_reset", { actor: session.username, target: username, success: true });
     sendJson(res, 200, { ok: true });
     return;
   }
@@ -433,6 +517,7 @@ async function handleApi(req, res) {
 
     const currentHash = hashPassword(currentPassword, user.salt);
     if (!safeEqual(currentHash, user.hash)) {
+      logActivity(req, "password_change_failed", { actor: session.username, success: false, reason: "wrong_current_password" });
       sendJson(res, 401, { error: "Current password is incorrect." });
       return;
     }
@@ -450,6 +535,7 @@ async function handleApi(req, res) {
     users[session.username] = user;
     writeUsers(users);
 
+    logActivity(req, "password_changed", { actor: session.username, success: true });
     sendJson(res, 200, { ok: true });
     return;
   }
@@ -460,27 +546,45 @@ async function handleApi(req, res) {
     const username = normalizeUsername(rawUsername);
     const password = String(body.password || "");
 
+    const attemptState = getAttemptState(username);
+    if (attemptState.lockedUntil && attemptState.lockedUntil > Date.now()) {
+      const retryAfterSeconds = Math.ceil((attemptState.lockedUntil - Date.now()) / 1000);
+      logActivity(req, "login_locked", { actor: username || "unknown", success: false, retryAfterSeconds });
+      sendJson(res, 429, { error: "Too many failed login attempts. Try again later.", retryAfterSeconds });
+      return;
+    }
+
     const users = readUsers();
     const user = users[username] || users[rawUsername];
 
     if (!user) {
+      const lock = registerLoginFailure(username);
+      logActivity(req, "login_failed", { actor: username || "unknown", success: false, reason: "invalid_credentials", lockedUntil: lock.lockedUntil || null });
       sendJson(res, 401, { error: "Invalid username or password." });
       return;
     }
 
     const attemptedHash = hashPassword(password, user.salt);
     if (!safeEqual(attemptedHash, user.hash)) {
+      const lock = registerLoginFailure(username);
+      logActivity(req, "login_failed", { actor: username, success: false, reason: "invalid_credentials", lockedUntil: lock.lockedUntil || null });
       sendJson(res, 401, { error: "Invalid username or password." });
       return;
     }
 
+    clearLoginFailures(username);
+
     const token = createToken();
+    const now = Date.now();
     sessions.set(token, {
       username,
       role: user.role || "user",
-      expiresAt: Date.now() + SESSION_TTL_MS
+      createdAt: now,
+      lastSeenAt: now,
+      expiresAt: SESSION_TTL_MS > 0 ? now + SESSION_TTL_MS : 0
     });
 
+    logActivity(req, "login_success", { actor: username, success: true, role: user.role || "user" });
     sendJson(res, 200, { token, username, role: user.role || "user" });
     return;
   }
@@ -504,7 +608,13 @@ async function handleApi(req, res) {
 
   if (req.method === "POST" && req.url === "/api/logout") {
     const token = getBearerToken(req);
-    if (token) sessions.delete(token);
+    if (token) {
+      const session = getSession(token, { touch: false });
+      if (session) {
+        logActivity(req, "logout", { actor: session.username, success: true });
+      }
+      sessions.delete(token);
+    }
     sendJson(res, 200, { ok: true });
     return;
   }
