@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ideahub Solutions Inc. Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=20260310">
+</head>
+<body>
+  <section id="authView" class="auth-shell">
+    <div class="auth-card">
+      <h1 id="authTitle">Time Tracker</h1>
+      <p class="muted">Sign in to continue.</p>
+
+      <form id="authForm" novalidate>
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" required>
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+        <button id="authSubmit" type="submit">Login</button>
+      </form>
+
+      <p id="authMessage" class="message"></p>
+    </div>
+  </section>
+
+  <main id="appView" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <div id="brandLogoWrap" class="brand-logo-wrap">
+          <span id="brandBadge" class="brand-badge">I</span>
+          <img id="brandImage" class="brand-image hidden" alt="Brand logo">
+        </div>
+        <div class="brand-text">
+          <p id="brandName" class="brand-name">Ideahub Solutions Inc.</p>
+        </div>
+      </div>
+
+      <nav class="side-nav" aria-label="Main Navigation">
+        <button class="side-item is-active" data-page="home" type="button">Home</button>
+        <button class="side-item" data-page="timer" type="button">Timer</button>
+        <button class="side-item" data-page="projects" type="button">Projects</button>
+        <button class="side-item" data-page="reports" type="button">Reports</button>
+        <button class="side-item" data-page="team" type="button">Team</button>
+        <button class="side-item" data-page="settings" type="button">Settings</button>
+      </nav>
+
+      <div id="sidebarUser" class="sidebar-user">
+        <button id="sidebarUserTrigger" class="sidebar-user-trigger" type="button" aria-expanded="false">
+          <span id="sidebarUserAvatar" class="sidebar-user-avatar"><img id="sidebarUserAvatarImage" class="sidebar-user-avatar-image hidden" alt="User avatar"><span id="sidebarUserAvatarInitial" class="sidebar-user-avatar-initial">U</span></span>
+          <span class="sidebar-user-meta">
+            <strong id="sidebarUserName">User</strong>
+            <small id="sidebarUserEmail">user@example.com</small>
+            <small id="sidebarUserRole" class="sidebar-user-role">User</small>
+          </span>
+        </button>
+        <div id="sidebarUserMenu" class="sidebar-user-menu hidden">
+          <button id="sidebarUserSettings" class="sidebar-user-item" type="button">Settings</button>
+          <button id="sidebarUserLogout" class="sidebar-user-item danger" type="button">Logout</button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="content">
+      <div class="top-strip-row">
+        <header class="top-strip">
+          <p id="liveClock" class="clock-text digital-pill">00:00:00</p>
+          <button id="startPauseBtn" class="play-btn circle-btn" type="button" aria-label="Start timer"><span id="startPauseIcon" aria-hidden="true">&#9654;</span></button>
+          <button id="breakBtn" class="break-btn" type="button" aria-label="Break"><span id="breakIcon" aria-hidden="true">&#9749;</span></button>
+          <span class="strip-divider" aria-hidden="true"></span>
+
+          <select id="projectSelect" class="strip-control"></select>
+          <select id="taskSelect" class="strip-control"></select>
+          <input id="noteInput" class="strip-control" type="text" placeholder="What are you doing now?">
+        </header>
+        <aside class="datetime-box" aria-live="polite">
+          <p id="currentDateTime" class="datetime-text"></p>
+        </aside>
+      </div>
+
+      <section id="page-home" class="page is-active">
+        <section class="welcome-banner" aria-label="Welcome">
+          <div id="welcomeAvatar" class="welcome-avatar is-empty" aria-hidden="true"></div>
+          <div class="welcome-copy">
+            <p id="welcomeGreeting" class="welcome-greeting">&#127811; Good afternoon</p>
+            <h2 id="welcomeName" class="welcome-title">Welcome, Alex</h2>
+            <p id="welcomePosition" class="welcome-position">User</p>
+</div>
+        </section>
+
+                <div class="stats-grid">
+          <article class="stat-card stat-blue">
+            <p>Today</p>
+            <h2 id="statToday">04:30:00</h2>
+          </article>
+          <article class="stat-card stat-cyan">
+            <p>This Week</p>
+            <h2 id="statWeek">11:20:00</h2>
+          </article>
+          <article class="stat-card stat-indigo">
+            <p>This Month</p>
+            <h2 id="statMonth">43:00:00</h2>
+          </article>
+        </div>
+
+        <div class="home-split">
+          <section class="panel break-panel">
+            <div class="panel-head">
+              <h3>Break Tracker</h3>
+            </div>
+            <div class="break-stats">
+              <article class="break-stat">
+                <p>Total</p>
+                <h4 id="breakTotal">00:00:00</h4>
+              </article>
+              <article class="break-stat">
+                <p>Breaks</p>
+                <h4 id="breakCount">0</h4>
+              </article>
+              <article class="break-stat">
+                <p>Average</p>
+                <h4 id="breakAvg">00:00:00</h4>
+              </article>
+            </div>
+            <ul id="breakList" class="break-list"></ul>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <h3>Recent Time Entries</h3>
+            </div>
+            <ul id="recentEntries" class="entries-list"></ul>
+          </section>
+        </div>
+      </section>
+
+      <section id="page-timer" class="page hidden">
+        <h1 class="page-title">Timer</h1>
+        <p class="muted">Timer details page placeholder.</p>
+      </section>
+
+      <section id="page-projects" class="page hidden">
+        <h1 class="page-title">Projects</h1>
+        <p class="muted">Projects page placeholder.</p>
+      </section>
+
+      <section id="page-reports" class="page hidden">
+        <h1 class="page-title">Reports</h1>
+        <p class="muted">Reports page placeholder.</p>
+      </section>
+
+      <section id="page-team" class="page hidden">
+        <h1 class="page-title">Team</h1>
+        <p class="muted">Team page placeholder.</p>
+      </section>
+
+      <section id="page-settings" class="page hidden">
+        <h1 class="page-title">Settings</h1>
+        <div class="settings-tabs" role="tablist" aria-label="Settings Sections">
+          <button class="settings-tab-btn is-active" type="button" role="tab" aria-selected="true" data-settings-tab="profile">Profile</button>
+          <button class="settings-tab-btn" type="button" role="tab" aria-selected="false" data-settings-tab="brand">Brand</button>
+          <button class="settings-tab-btn" type="button" role="tab" aria-selected="false" data-settings-tab="user">User</button>
+        </div>
+
+        <section class="settings-tab-panel is-active" data-settings-panel="profile">
+          <div class="user-settings-sections">
+            <section class="settings-card">
+              <h3>Profile</h3>
+              <p class="muted">Manage your account details.</p>
+              <form id="profileForm" class="user-create-grid" novalidate>
+                <label>
+                  Username
+                  <input id="profileDisplayUsername" type="text" disabled>
+                </label>
+                <label>
+                  Role
+                  <input id="profileDisplayRole" type="text" disabled>
+                </label>
+                <label>
+                  First Name
+                  <input id="profileFirstName" type="text" placeholder="John">
+                </label>
+                <label>
+                  Last Name
+                  <input id="profileLastName" type="text" placeholder="Doe">
+                </label>
+                <label>
+                  Email
+                  <input id="profileEmail" type="email" placeholder="john@company.com">
+                </label>
+                <label>
+                  Upload Image
+                  <input id="profileImage" type="file" accept="image/*">
+                </label>
+                <img id="profileImagePreview" class="profile-image-preview hidden" alt="Profile image preview">
+                <button id="saveProfileBtn" type="submit">Save Profile</button>
+              </form>
+              <p id="profileMessage" class="message"></p>
+            </section>
+
+            <section class="settings-card">
+              <h3>Security</h3>
+              <p class="muted">Update your password.</p>
+              <form id="securityForm" class="user-create-grid" novalidate>
+                <label>
+                  Current Password
+                  <input id="securityCurrentPassword" type="password" autocomplete="current-password">
+                </label>
+                <label>
+                  New Password
+                  <input id="securityNewPassword" type="password" autocomplete="new-password" placeholder="At least 6 characters">
+                </label>
+                <label>
+                  Confirm New Password
+                  <input id="securityConfirmPassword" type="password" autocomplete="new-password">
+                </label>
+                <button id="changePasswordBtn" type="submit">Change Password</button>
+              </form>
+              <p id="securityMessage" class="message"></p>
+            </section>
+          </div>
+        </section>
+
+        <section class="settings-tab-panel" data-settings-panel="brand">
+          <p id="settingsAccessText" class="muted"></p>
+
+          <form id="settingsForm" class="settings-grid">
+          <label>
+            Brand Name
+            <input id="settingBrandName" type="text">
+          </label>
+
+          <label>
+            Accent Color
+            <input id="settingAccent" type="color" value="#4c8bff">
+          </label>
+<label>
+            Theme
+            <select id="settingTheme">
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+            </select>
+          </label>
+
+          <label>
+            Logo Mode
+            <select id="settingLogoMode">
+              <option value="initial">Initial</option>
+              <option value="emoji">Emoji</option>
+              <option value="upload">Upload</option>
+            </select>
+          </label>
+
+          <label id="settingInitialWrap">
+            Logo Initial / Emoji
+            <input id="settingBadgeInitial" type="text" maxlength="1" value="I" placeholder="I">
+          </label>
+
+          <div id="settingEmojiWrap" class="hidden">
+            <label for="settingLogoEmojiPicker">
+              Logo Initial / Emoji
+              <select id="settingLogoEmojiPicker">
+                <option value="??">?? Grin</option>
+                <option value="??">?? Rocket</option>
+                <option value="??">?? Fire</option>
+                <option value="??">?? Briefcase</option>
+                <option value="??">?? Idea</option>
+                <option value="?">? Star</option>
+                <option value="custom">Custom...</option>
+              </select>
+            </label>
+            <label id="settingLogoEmojiCustomWrap" class="hidden" for="settingLogoEmojiCustom">
+              Custom Emoji
+              <input id="settingLogoEmojiCustom" type="text" value="" placeholder="??">
+            </label>
+          </div>
+
+          <label id="settingLogoBgColorWrap">
+            Logo Color
+            <input id="settingLogoBgColor" type="color" value="#4c8bff">
+          </label>
+
+          <label id="settingLogoBgAlphaWrap">
+            Logo Transparency
+            <input id="settingLogoBgAlpha" type="range" min="0" max="100" step="1" value="100">
+            <span id="settingLogoBgAlphaValue" class="muted">100%</span>
+          </label>
+
+          <label id="settingUploadWrap" class="hidden">
+            Upload Logo
+            <input id="settingLogoFile" type="file" accept="image/*">
+          </label>
+        </form>
+
+          <div class="settings-actions">
+            <button id="saveSettingsBtn" type="button">Save Settings</button>
+          </div>
+        </section>
+
+        <section class="settings-tab-panel" data-settings-panel="user">
+          <section id="userAdminPanel" class="user-admin">
+          <h3>Create User</h3>
+          <p class="muted">Owner/Admin only.</p>
+          <form id="createUserForm" class="user-create-grid">
+            <label>
+              Username
+              <input id="createUsername" type="text" placeholder="new.user">
+            </label>
+            <label>
+              Password
+              <input id="createPassword" type="password" placeholder="At least 6 characters">
+            </label>
+            <label>
+              Role
+              <select id="createRole">
+                <option value="user">User</option>
+                <option value="admin">Admin</option>
+              </select>
+            </label>
+            <button id="createUserBtn" type="submit">Create User</button>
+          </form>
+          <p id="createUserMessage" class="message"></p>
+
+          <h3 class="user-admin-subtitle">Reset User Password</h3>
+          <form id="resetUserPasswordForm" class="user-create-grid">
+            <label>
+              Username
+              <input id="resetUsername" type="text" placeholder="existing.user">
+            </label>
+            <label>
+              New Password
+              <input id="resetNewPassword" type="password" placeholder="At least 6 characters">
+            </label>
+            <label>
+              Confirm Password
+              <input id="resetConfirmPassword" type="password" placeholder="Repeat new password">
+            </label>
+            <button id="resetUserPasswordBtn" type="submit">Reset Password</button>
+          </form>
+          <p id="resetUserPasswordMessage" class="message"></p>
+          </section>
+        </section>
+      </section>
+    </section>
+  </main>
+
+  <script src="app.js?v=20260313"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
