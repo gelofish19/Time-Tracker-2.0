@@ -400,7 +400,7 @@ button {
 .top-strip {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   background: #10162b;
   border: 1px solid #2a3352;
   border-radius: 10px;
@@ -409,25 +409,48 @@ button {
 }
 
 .clock-text {
-  font-weight: 700;
-  min-width: 90px;
+  font-weight: 800;
+  min-width: 0;
+  width: auto;
   text-align: left;
+  white-space: nowrap;
 }
 
 .digital-pill {
-  min-width: 90px;
+  min-width: 0;
+  width: auto;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   letter-spacing: 0;
-  font-size: 1rem;
+  font-size: 1.22rem;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.digital-pill.is-running {
-  color: #8dc0ff;
-  text-shadow: 0 0 12px rgba(141, 192, 255, 0.35);
+.digital-pill .clock-total {
+  color: #ffffff;
+}
+
+.digital-pill .clock-sep {
+  color: #ffffff;
+  margin: 0 6px;
+}
+
+.digital-pill .clock-current {
+  color: #e9f0ff;
+}
+
+.digital-pill.is-running .clock-current {
+  color: #6e58ea;
+  text-shadow: 0 0 12px rgba(110, 88, 234, 0.35);
+}
+
+.digital-pill.is-break .clock-current {
+  color: #ff9f3f;
+  text-shadow: 0 0 12px rgba(255, 159, 63, 0.35);
 }
 
 .play-btn {
@@ -458,7 +481,8 @@ button {
 }
 
 .break-btn {
-  margin-left: -4px;
+  margin-left: 0;
+  margin-right: 3px;
   min-width: 30px;
   width: 30px;
   height: 30px;
@@ -470,26 +494,24 @@ button {
 }
 
 .break-btn.is-active {
-  background: #6e58ea;
+  background: #ff9f3f;
+  border-color: #ff9f3f;
   color: #ffffff;
 }
 
 .strip-divider {
   width: 1px;
   height: 24px;
-  margin-right: 10px;
+  margin-left: 4px;
+  margin-right: 12px;
   background: #d8dce8;
 }
 
+#clientSelect,
 #projectSelect,
 #taskSelect {
   flex: 0 0 320px;
   max-width: 320px;
-}
-
-#noteInput {
-  flex: 1 1 320px;
-  min-width: 260px;
 }
 
 .strip-control {
@@ -673,6 +695,106 @@ body.theme-light .welcome-highlight {
   margin-bottom: 10px;
 }
 
+
+.break-panel {
+  border: 1px solid rgba(90, 133, 255, 0.28);
+  background:
+    radial-gradient(120% 100% at 0% 0%, rgba(87, 138, 255, 0.16) 0%, rgba(16, 24, 44, 0) 56%),
+    linear-gradient(180deg, rgba(16, 24, 44, 0.9) 0%, rgba(13, 20, 38, 0.96) 100%);
+  box-shadow: inset 0 1px 0 rgba(170, 200, 255, 0.12);
+}
+
+.break-panel .panel-head {
+  margin-bottom: 12px;
+}
+
+.break-panel .panel-head h3 {
+  font-size: 1.18rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.break-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.break-stat {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(100, 140, 255, 0.24);
+  background: linear-gradient(180deg, rgba(35, 51, 90, 0.35) 0%, rgba(18, 27, 51, 0.35) 100%);
+}
+
+.break-stat p {
+  color: #9eb0d8;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.break-stat h4 {
+  margin-top: 6px;
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: #f3f7ff;
+  font-variant-numeric: tabular-nums;
+}
+
+.break-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.break-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(101, 143, 255, 0.24);
+  background: rgba(17, 27, 50, 0.65);
+}
+
+.break-list li::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #ffb25f;
+  box-shadow: 0 0 10px rgba(255, 178, 95, 0.6);
+  flex: 0 0 7px;
+}
+
+.break-list li > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.break-label {
+  font-weight: 700;
+  color: #f1f5ff;
+}
+
+.break-meta {
+  margin-top: 2px;
+  font-size: 0.8rem;
+  color: #9eb0d8;
+}
+
+.break-time {
+  font-weight: 800;
+  color: #ffb25f;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .entries-list {
   list-style: none;
   margin: 0;
@@ -771,26 +893,28 @@ body.theme-light .welcome-highlight {
   }
 
   .top-strip {
-    flex-wrap: wrap;
-  }
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #10162b;
+  border: 1px solid #2a3352;
+  border-radius: 10px;
+  padding: 10px 12px;
+  overflow-x: auto;
+}
 
   .datetime-box {
     justify-content: center;
     padding: 10px 12px;
   }
 
+  #clientSelect,
   #projectSelect,
   #taskSelect {
     flex: 1 1 260px;
     max-width: none;
   }
-
-  #noteInput {
-    flex: 1 1 100%;
-    min-width: 240px;
-  }
 }
-
 @media (max-width: 900px) {
   .app-shell {
     grid-template-columns: 1fr;
@@ -974,3 +1098,95 @@ body.theme-light .datetime-tz {
   min-width: 128px;
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* Stat cards: progress + mini graphs */
+.stat-card-rich {
+  padding: 14px 14px 12px;
+}
+
+.stat-meta {
+  margin-top: 6px;
+  color: #8ea0c8;
+  font-size: 0.86rem;
+}
+
+.stat-target {
+  margin-top: 6px;
+  color: #8ea0c8;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.progress-track {
+  margin-top: 8px;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(160, 178, 224, 0.16);
+  overflow: hidden;
+}
+
+.progress-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  transition: width 0.28s ease;
+}
+
+.progress-green {
+  background: linear-gradient(90deg, #96d94a 0%, #b9ef63 100%);
+}
+
+.progress-cyan {
+  background: linear-gradient(90deg, #44b9ff 0%, #7fd7ff 100%);
+}
+
+.progress-purple {
+  background: linear-gradient(90deg, #8d6dff 0%, #c178ff 100%);
+}
+
+.mini-graph {
+  margin-top: 10px;
+  height: 48px;
+  display: grid;
+  align-items: end;
+  gap: 6px;
+}
+
+.week-graph {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.month-graph {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.mini-bar {
+  position: relative;
+  height: var(--bar-h, 12%);
+  min-height: 6px;
+  border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(180deg, rgba(120, 170, 255, 0.95) 0%, rgba(70, 120, 255, 0.55) 100%);
+  box-shadow: 0 0 0 1px rgba(130, 170, 255, 0.18);
+}
+
+.month-graph .mini-bar {
+  background: linear-gradient(180deg, rgba(188, 120, 255, 0.95) 0%, rgba(125, 88, 245, 0.55) 100%);
+  box-shadow: 0 0 0 1px rgba(180, 120, 255, 0.18);
+}

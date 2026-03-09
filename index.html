@@ -22,10 +22,10 @@
 
       <form id="authForm" novalidate>
         <label for="username">Username</label>
-        <input id="username" name="username" type="text" autocomplete="username" required>
+        <input id="username" name="username" type="text" autocomplete="username" placeholder="Enter username" required>
 
         <label for="password">Password</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter password" required>
 
         <button id="authSubmit" type="submit">Login</button>
       </form>
@@ -74,14 +74,14 @@
     <section class="content">
       <div class="top-strip-row">
         <header class="top-strip">
-          <p id="liveClock" class="clock-text digital-pill">00:00:00</p>
+          <p id="liveClock" class="clock-text digital-pill">00:00:00 | 00:00:00</p>
           <button id="startPauseBtn" class="play-btn circle-btn" type="button" aria-label="Start timer"><span id="startPauseIcon" aria-hidden="true">&#9654;</span></button>
           <button id="breakBtn" class="break-btn" type="button" aria-label="Break"><span id="breakIcon" aria-hidden="true">&#9749;</span></button>
           <span class="strip-divider" aria-hidden="true"></span>
 
+          <select id="clientSelect" class="strip-control"></select>
           <select id="projectSelect" class="strip-control"></select>
           <select id="taskSelect" class="strip-control"></select>
-          <input id="noteInput" class="strip-control" type="text" placeholder="What are you doing now?">
         </header>
         <aside class="datetime-box" aria-live="polite">
           <p id="currentDateTime" class="datetime-text"></p>
@@ -98,18 +98,29 @@
 </div>
         </section>
 
-                <div class="stats-grid">
-          <article class="stat-card stat-blue">
+        <div class="stats-grid">
+          <article class="stat-card stat-blue stat-card-rich">
             <p>Today</p>
-            <h2 id="statToday">04:30:00</h2>
+            <h2 id="statToday">00:00:00</h2>
+            <p id="statTodayMeta" class="stat-meta">0 entries today</p>
+            <div class="progress-track"><span id="statTodayProgress" class="progress-fill progress-green" style="width:0%"></span></div>
+            <p id="statTodayTarget" class="stat-target">0% of 8h target</p>
           </article>
-          <article class="stat-card stat-cyan">
+          <article class="stat-card stat-cyan stat-card-rich">
             <p>This Week</p>
-            <h2 id="statWeek">11:20:00</h2>
+            <h2 id="statWeek">00:00:00</h2>
+            <p id="statWeekMeta" class="stat-meta">Target: 40h - 0% complete</p>
+            <div id="statWeekGraph" class="mini-graph week-graph" aria-hidden="true">
+              <span class="mini-bar" data-day="M"></span><span class="mini-bar" data-day="T"></span><span class="mini-bar" data-day="W"></span><span class="mini-bar" data-day="T"></span><span class="mini-bar" data-day="F"></span><span class="mini-bar" data-day="S"></span><span class="mini-bar" data-day="S"></span>
+            </div>
           </article>
-          <article class="stat-card stat-indigo">
+          <article class="stat-card stat-indigo stat-card-rich">
             <p>This Month</p>
-            <h2 id="statMonth">43:00:00</h2>
+            <h2 id="statMonth">00:00:00</h2>
+            <p id="statMonthMeta" class="stat-meta">Target: 160h - 0% complete</p>
+            <div id="statMonthGraph" class="mini-graph month-graph" aria-hidden="true">
+              <span class="mini-bar" data-week="W1"></span><span class="mini-bar" data-week="W2"></span><span class="mini-bar" data-week="W3"></span><span class="mini-bar" data-week="W4"></span>
+            </div>
           </article>
         </div>
 
@@ -137,7 +148,7 @@
 
           <section class="panel">
             <div class="panel-head">
-              <h3>Recent Time Entries</h3>
+              <h3>Recent Activity</h3>
             </div>
             <ul id="recentEntries" class="entries-list"></ul>
           </section>
@@ -357,6 +368,8 @@
   <script src="app.js?v=20260313"></script>
 </body>
 </html>
+
+
 
 
 

@@ -9,11 +9,15 @@ const ROOT_DIR = __dirname;
 const DATA_DIR = path.join(ROOT_DIR, "data");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
 const ACTIVITY_LOG_FILE = path.join(DATA_DIR, "activity.log.jsonl");
+const TIME_DATA_FILE = path.join(DATA_DIR, "time-data.json");
 const SESSION_TTL_MS = Number(process.env.SESSION_TTL_MS || 1000 * 60 * 60 * 24 * 7);
 const SESSION_IDLE_TIMEOUT_MS = Number(process.env.SESSION_IDLE_TIMEOUT_MS || 1000 * 60 * 30);
 const LOGIN_MAX_ATTEMPTS = Number(process.env.LOGIN_MAX_ATTEMPTS || 5);
 const LOGIN_LOCK_MS = Number(process.env.LOGIN_LOCK_MS || 1000 * 60 * 15);
 const MAX_JSON_BYTES = 5 * 1024 * 1024;
+const MAX_TASK_LENGTH = 120;
+const MAX_PROJECT_LENGTH = 120;
+const MAX_NOTE_LENGTH = 600;
 
 const sessions = new Map();
 const loginAttempts = new Map();
@@ -27,6 +31,9 @@ function ensureStorage() {
   }
   if (!fs.existsSync(ACTIVITY_LOG_FILE)) {
     fs.writeFileSync(ACTIVITY_LOG_FILE, "", "utf8");
+  }
+  if (!fs.existsSync(TIME_DATA_FILE)) {
+    fs.writeFileSync(TIME_DATA_FILE, JSON.stringify({ version: 1, entries: [], breaks: [], timers: {} }, null, 2), "utf8");
   }
 }
 
@@ -47,6 +54,354 @@ function writeUsers(users) {
   fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), "utf8");
 }
 
+
+function safeNumber(input, fallback = 0) {
+  const value = Number(input);
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function defaultTimerRecord() {
+  return {
+    elapsedSeconds: 0,
+    isRunning: false,
+    startedAt: "",
+    onBreak: false,
+    breakStartedAt: "",
+    breakElapsedSeconds: 0,
+    projectId: "",
+    projectName: "",
+    taskName: "No task",
+    note: "",
+    updatedAt: new Date().toISOString()
+  };
+}
+
+function normalizeTimeData(raw) {
+  const source = raw && typeof raw === "object" ? raw : {};
+  const entries = Array.isArray(source.entries) ? source.entries : [];
+  const breaks = Array.isArray(source.breaks) ? source.breaks : [];
+  const timers = source.timers && typeof source.timers === "object" ? source.timers : {};
+
+  return {
+    version: 1,
+    entries,
+    breaks,
+    timers
+  };
+}
+
+function readTimeData() {
+  ensureStorage();
+  try {
+    return normalizeTimeData(JSON.parse(fs.readFileSync(TIME_DATA_FILE, "utf8")));
+  } catch (_error) {
+    return normalizeTimeData(null);
+  }
+}
+
+function writeTimeData(timeData) {
+  fs.writeFileSync(TIME_DATA_FILE, JSON.stringify(normalizeTimeData(timeData), null, 2), "utf8");
+}
+
+function cleanText(value, maxLength) {
+  return String(value || "").trim().slice(0, maxLength);
+}
+
+function normalizeTimerInput(body) {
+  const source = body || {};
+  return {
+    projectId: cleanText(source.projectId, 80),
+    projectName: cleanText(source.projectName, MAX_PROJECT_LENGTH),
+    taskName: cleanText(source.taskName || source.task, MAX_TASK_LENGTH) || "No task",
+    note: cleanText(source.note, MAX_NOTE_LENGTH)
+  };
+}
+
+function createEntryId(prefix = "entry") {
+  return `${prefix}_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+}
+
+function getUserTimerRecord(timeData, username) {
+  const timers = timeData.timers || {};
+  const existing = timers[username];
+  const base = defaultTimerRecord();
+  const next = {
+    ...base,
+    ...(existing && typeof existing === "object" ? existing : {})
+  };
+  next.elapsedSeconds = Math.max(0, Math.floor(safeNumber(next.elapsedSeconds, 0)));
+  next.breakElapsedSeconds = Math.max(0, Math.floor(safeNumber(next.breakElapsedSeconds, 0)));
+  next.isRunning = Boolean(next.isRunning);
+  next.onBreak = Boolean(next.onBreak);
+  next.startedAt = String(next.startedAt || "");
+  next.breakStartedAt = String(next.breakStartedAt || "");
+  next.projectId = cleanText(next.projectId, 80);
+  next.projectName = cleanText(next.projectName, MAX_PROJECT_LENGTH);
+  next.taskName = cleanText(next.taskName, MAX_TASK_LENGTH) || "No task";
+  next.note = cleanText(next.note, MAX_NOTE_LENGTH);
+  next.updatedAt = String(next.updatedAt || new Date().toISOString());
+  timers[username] = next;
+  timeData.timers = timers;
+  return next;
+}
+
+function toMs(isoText) {
+  if (!isoText) return 0;
+  const ms = Date.parse(isoText);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function computeElapsedSeconds(timer, nowMs = Date.now()) {
+  const base = Math.max(0, Math.floor(safeNumber(timer.elapsedSeconds, 0)));
+  if (!timer.isRunning || !timer.startedAt) return base;
+  const startMs = toMs(timer.startedAt);
+  if (!startMs || startMs >= nowMs) return base;
+  return base + Math.floor((nowMs - startMs) / 1000);
+}
+
+function computeBreakElapsedSeconds(timer, nowMs = Date.now()) {
+  const base = Math.max(0, Math.floor(safeNumber(timer.breakElapsedSeconds, 0)));
+  if (!timer.onBreak || !timer.breakStartedAt) return base;
+  const startMs = toMs(timer.breakStartedAt);
+  if (!startMs || startMs >= nowMs) return base;
+  return base + Math.floor((nowMs - startMs) / 1000);
+}
+
+function addEntryFromActiveSegment(timeData, username, timer, nowIso) {
+  if (!timer.isRunning || !timer.startedAt) return;
+  const nowMs = toMs(nowIso);
+  const startMs = toMs(timer.startedAt);
+  if (!nowMs || !startMs || nowMs <= startMs) {
+    timer.elapsedSeconds = computeElapsedSeconds(timer, Date.now());
+    timer.isRunning = false;
+    timer.startedAt = "";
+    timer.updatedAt = nowIso;
+    return;
+  }
+
+  const previousElapsed = Math.max(0, Math.floor(safeNumber(timer.elapsedSeconds, 0)));
+  const totalElapsed = computeElapsedSeconds(timer, nowMs);
+  const segmentSeconds = Math.max(0, totalElapsed - previousElapsed);
+
+  if (segmentSeconds > 0) {
+    timeData.entries.push({
+      id: createEntryId("entry"),
+      username,
+      projectId: timer.projectId || "",
+      projectName: timer.projectName || "",
+      taskName: timer.taskName || "No task",
+      note: timer.note || "",
+      startAt: timer.startedAt,
+      endAt: nowIso,
+      durationSeconds: segmentSeconds,
+      createdAt: nowIso
+    });
+  }
+
+  timer.elapsedSeconds = totalElapsed;
+  timer.isRunning = false;
+  timer.startedAt = "";
+  timer.updatedAt = nowIso;
+}
+
+function closeBreakIfActive(timeData, username, timer, nowIso) {
+  if (!timer.onBreak || !timer.breakStartedAt) return;
+  const nowMs = toMs(nowIso);
+  const startMs = toMs(timer.breakStartedAt);
+  const breakSeconds = startMs && nowMs > startMs ? Math.floor((nowMs - startMs) / 1000) : 0;
+  timer.breakElapsedSeconds = Math.max(0, Math.floor(safeNumber(timer.breakElapsedSeconds, 0))) + Math.max(0, breakSeconds);
+  timer.onBreak = false;
+  timer.breakStartedAt = "";
+  timer.updatedAt = nowIso;
+
+  if (breakSeconds > 0) {
+    timeData.breaks.push({
+      id: createEntryId("break"),
+      username,
+      startAt: new Date(startMs).toISOString(),
+      endAt: nowIso,
+      durationSeconds: breakSeconds,
+      createdAt: nowIso
+    });
+  }
+}
+
+function buildTimerPayload(timer, nowMs = Date.now()) {
+  return {
+    elapsedSeconds: computeElapsedSeconds(timer, nowMs),
+    isRunning: Boolean(timer.isRunning),
+    startedAt: timer.startedAt || "",
+    onBreak: Boolean(timer.onBreak),
+    breakStartedAt: timer.breakStartedAt || "",
+    breakElapsedSeconds: computeBreakElapsedSeconds(timer, nowMs),
+    projectId: timer.projectId || "",
+    projectName: timer.projectName || "",
+    taskName: timer.taskName || "No task",
+    note: timer.note || "",
+    updatedAt: timer.updatedAt || ""
+  };
+}
+
+function startOfDay(date) {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function startOfWeekMonday(date) {
+  const d = startOfDay(date);
+  const day = d.getDay();
+  const offset = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + offset);
+  return d;
+}
+
+function startOfMonth(date) {
+  const d = startOfDay(date);
+  d.setDate(1);
+  return d;
+}
+
+function sumEntrySeconds(entries, startMs) {
+  return entries.reduce((sum, entry) => {
+    const endMs = toMs(entry.endAt || entry.createdAt);
+    if (!endMs || endMs < startMs) return sum;
+    return sum + Math.max(0, Math.floor(safeNumber(entry.durationSeconds, 0)));
+  }, 0);
+}
+
+
+function endMsFromEntry(entry) {
+  return toMs(entry && (entry.endAt || entry.createdAt));
+}
+
+function buildWeekDailySeconds(entries, weekStartMs) {
+  const buckets = [0, 0, 0, 0, 0, 0, 0];
+  for (const entry of entries) {
+    const endMs = endMsFromEntry(entry);
+    if (!endMs || endMs < weekStartMs || endMs >= weekStartMs + 7 * 86400000) continue;
+    const dayIdx = Math.floor((endMs - weekStartMs) / 86400000);
+    if (dayIdx >= 0 && dayIdx < 7) {
+      buckets[dayIdx] += Math.max(0, Math.floor(safeNumber(entry.durationSeconds, 0)));
+    }
+  }
+  return buckets;
+}
+
+function buildLast4WeeksSeconds(entries, currentWeekStartMs) {
+  const startMs = currentWeekStartMs - 3 * 7 * 86400000;
+  const buckets = [0, 0, 0, 0];
+  for (const entry of entries) {
+    const endMs = endMsFromEntry(entry);
+    if (!endMs || endMs < startMs || endMs >= currentWeekStartMs + 7 * 86400000) continue;
+    const idx = Math.floor((endMs - startMs) / (7 * 86400000));
+    if (idx >= 0 && idx < 4) {
+      buckets[idx] += Math.max(0, Math.floor(safeNumber(entry.durationSeconds, 0)));
+    }
+  }
+  return buckets;
+}
+function buildOverviewPayload(timeData, username, users) {
+  const now = new Date();
+  const nowMs = now.getTime();
+  const timer = getUserTimerRecord(timeData, username);
+  const userEntries = timeData.entries
+    .filter((entry) => entry && entry.username === username)
+    .sort((a, b) => toMs(b.endAt || b.createdAt) - toMs(a.endAt || a.createdAt));
+  const userBreaks = timeData.breaks
+    .filter((entry) => entry && entry.username === username)
+    .sort((a, b) => toMs(b.endAt || b.createdAt) - toMs(a.endAt || a.createdAt));
+
+  const dayStartMs = startOfDay(now).getTime();
+  const weekStartMs = startOfWeekMonday(now).getTime();
+  const monthStartMs = startOfMonth(now).getTime();
+
+  const todaySeconds = sumEntrySeconds(userEntries, dayStartMs);
+  const weekSeconds = sumEntrySeconds(userEntries, weekStartMs);
+  const monthSeconds = sumEntrySeconds(userEntries, monthStartMs);
+
+  const activeStartedMs = toMs(timer.startedAt);
+  const activeSeconds = timer.isRunning && activeStartedMs ? Math.max(0, Math.floor((nowMs - activeStartedMs) / 1000)) : 0;
+
+  const activeInToday = timer.isRunning && activeStartedMs >= dayStartMs ? activeSeconds : 0;
+  const activeInWeek = timer.isRunning && activeStartedMs >= weekStartMs ? activeSeconds : 0;
+  const activeInMonth = timer.isRunning && activeStartedMs >= monthStartMs ? activeSeconds : 0;
+
+  const recentEntries = userEntries.slice(0, 5).map((entry) => ({
+    id: entry.id,
+    projectId: entry.projectId || "",
+    projectName: entry.projectName || "",
+    taskName: entry.taskName || "No task",
+    note: entry.note || "",
+    startAt: entry.startAt || "",
+    endAt: entry.endAt || "",
+    durationSeconds: Math.max(0, Math.floor(safeNumber(entry.durationSeconds, 0)))
+  }));
+
+  const todayBreaks = userBreaks.filter((entry) => {
+    const endMs = toMs(entry.endAt || entry.createdAt);
+    return endMs >= dayStartMs;
+  });
+
+  const breakTotalSeconds = todayBreaks.reduce((sum, entry) => sum + Math.max(0, Math.floor(safeNumber(entry.durationSeconds, 0))), 0);
+  const breakCount = todayBreaks.length;
+  const breakAverageSeconds = breakCount ? Math.round(breakTotalSeconds / breakCount) : 0;
+
+  const breakItems = todayBreaks.slice(0, 4).map((entry) => ({
+    id: entry.id,
+    startAt: entry.startAt || "",
+    endAt: entry.endAt || "",
+    durationSeconds: Math.max(0, Math.floor(safeNumber(entry.durationSeconds, 0)))
+  }));
+
+  const todayEntriesCount = userEntries.filter((entry) => endMsFromEntry(entry) >= dayStartMs).length;
+
+  const weekDailySeconds = buildWeekDailySeconds(userEntries, weekStartMs);
+  const month4WeekSeconds = buildLast4WeeksSeconds(userEntries, weekStartMs);
+
+  if (timer.isRunning && activeStartedMs) {
+    if (activeStartedMs >= weekStartMs) {
+      const activeDayIdx = Math.floor((activeStartedMs - weekStartMs) / 86400000);
+      if (activeDayIdx >= 0 && activeDayIdx < 7) weekDailySeconds[activeDayIdx] += activeSeconds;
+    }
+
+    const start4w = weekStartMs - 3 * 7 * 86400000;
+    if (activeStartedMs >= start4w) {
+      const activeWeekIdx = Math.floor((activeStartedMs - start4w) / (7 * 86400000));
+      if (activeWeekIdx >= 0 && activeWeekIdx < 4) month4WeekSeconds[activeWeekIdx] += activeSeconds;
+    }
+  }
+
+  const distinctProjects = new Set(
+    userEntries
+      .map((entry) => String(entry.projectName || "").trim())
+      .filter(Boolean)
+  );
+
+  return {
+    timer: buildTimerPayload(timer, nowMs),
+    recentEntries,
+    breakSummary: {
+      totalSeconds: breakTotalSeconds,
+      count: breakCount,
+      averageSeconds: breakAverageSeconds,
+      items: breakItems
+    },
+    stats: {
+      todaySeconds: todaySeconds + activeInToday,
+      weekSeconds: weekSeconds + activeInWeek,
+      monthSeconds: monthSeconds + activeInMonth,
+      todayEntriesCount,
+      todayTargetSeconds: 8 * 3600,
+      weekTargetSeconds: 40 * 3600,
+      monthTargetSeconds: 160 * 3600,
+      weekDailySeconds,
+      month4WeekSeconds,
+      projectsCount: distinctProjects.size,
+      teamCount: Math.max(1, Object.keys(users || {}).length)
+    }
+  };
+}
 function hashPassword(password, salt) {
   return crypto.scryptSync(password, salt, 64).toString("hex");
 }
@@ -606,6 +961,123 @@ async function handleApi(req, res) {
     return;
   }
 
+
+  if (req.method === "GET" && req.url === "/api/time/overview") {
+    const session = getSession(getBearerToken(req));
+    if (!session) {
+      sendJson(res, 401, { error: "Unauthorized" });
+      return;
+    }
+
+    const users = readUsers();
+    const timeData = readTimeData();
+    sendJson(res, 200, buildOverviewPayload(timeData, session.username, users));
+    return;
+  }
+
+  if (req.method === "GET" && req.url === "/api/timer/state") {
+    const session = getSession(getBearerToken(req));
+    if (!session) {
+      sendJson(res, 401, { error: "Unauthorized" });
+      return;
+    }
+
+    const timeData = readTimeData();
+    const timer = getUserTimerRecord(timeData, session.username);
+    sendJson(res, 200, { timer: buildTimerPayload(timer) });
+    return;
+  }
+
+  if (req.method === "POST" && req.url === "/api/timer/toggle") {
+    const session = getSession(getBearerToken(req));
+    if (!session) {
+      sendJson(res, 401, { error: "Unauthorized" });
+      return;
+    }
+
+    const body = await parseJsonBody(req);
+    const input = normalizeTimerInput(body);
+    const nowIso = new Date().toISOString();
+
+    const timeData = readTimeData();
+    const timer = getUserTimerRecord(timeData, session.username);
+
+    if (input.projectId) timer.projectId = input.projectId;
+    if (input.projectName) timer.projectName = input.projectName;
+    if (input.taskName) timer.taskName = input.taskName;
+    timer.note = input.note;
+
+    if (timer.isRunning) {
+      addEntryFromActiveSegment(timeData, session.username, timer, nowIso);
+    } else {
+      closeBreakIfActive(timeData, session.username, timer, nowIso);
+      timer.isRunning = true;
+      timer.startedAt = nowIso;
+      timer.updatedAt = nowIso;
+    }
+
+    writeTimeData(timeData);
+    sendJson(res, 200, { timer: buildTimerPayload(timer) });
+    return;
+  }
+
+  if (req.method === "POST" && req.url === "/api/timer/break/toggle") {
+    const session = getSession(getBearerToken(req));
+    if (!session) {
+      sendJson(res, 401, { error: "Unauthorized" });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const timeData = readTimeData();
+    const timer = getUserTimerRecord(timeData, session.username);
+
+    if (timer.onBreak) {
+      closeBreakIfActive(timeData, session.username, timer, nowIso);
+    } else {
+      if (timer.isRunning) {
+        addEntryFromActiveSegment(timeData, session.username, timer, nowIso);
+      }
+      timer.onBreak = true;
+      timer.breakStartedAt = nowIso;
+      timer.updatedAt = nowIso;
+    }
+
+    writeTimeData(timeData);
+    sendJson(res, 200, { timer: buildTimerPayload(timer), onBreak: timer.onBreak });
+    return;
+  }
+
+  if (req.method === "POST" && req.url === "/api/timer/reset") {
+    const session = getSession(getBearerToken(req));
+    if (!session) {
+      sendJson(res, 401, { error: "Unauthorized" });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const timeData = readTimeData();
+    const timer = getUserTimerRecord(timeData, session.username);
+
+    if (timer.isRunning) {
+      addEntryFromActiveSegment(timeData, session.username, timer, nowIso);
+    }
+    if (timer.onBreak) {
+      closeBreakIfActive(timeData, session.username, timer, nowIso);
+    }
+
+    timer.elapsedSeconds = 0;
+    timer.isRunning = false;
+    timer.startedAt = "";
+    timer.onBreak = false;
+    timer.breakStartedAt = "";
+    timer.breakElapsedSeconds = 0;
+    timer.updatedAt = nowIso;
+
+    writeTimeData(timeData);
+    sendJson(res, 200, { timer: buildTimerPayload(timer) });
+    return;
+  }
   if (req.method === "POST" && req.url === "/api/logout") {
     const token = getBearerToken(req);
     if (token) {
@@ -647,13 +1119,5 @@ ensureStorage();
 server.listen(PORT, () => {
   console.log(`Time Tracker running at http://localhost:${PORT}`);
 });
-
-
-
-
-
-
-
-
 
 

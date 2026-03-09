@@ -34,3 +34,17 @@
 {"ts":"2026-03-09T16:38:06.902Z","action":"login_success","ip":"::1","actor":"admin","success":true,"role":"owner"}
 {"ts":"2026-03-09T16:38:19.208Z","action":"logout","ip":"::1","actor":"admin","success":true}
 {"ts":"2026-03-09T16:49:04.696Z","action":"login_success","ip":"::1","actor":"admin","success":true,"role":"owner"}
+{"ts":"2026-03-09T16:50:41.231Z","action":"logout","ip":"::1","actor":"admin","success":true}
+{"ts":"2026-03-09T16:50:44.524Z","action":"login_success","ip":"::1","actor":"admin","success":true,"role":"owner"}
+{"ts":"2026-03-09T16:50:59.141Z","action":"logout","ip":"::1","actor":"admin","success":true}
+{"ts":"2026-03-09T16:53:55.162Z","action":"login_success","ip":"::1","actor":"admin","success":true,"role":"owner"}
+{"ts":"2026-03-09T17:09:28.449Z","action":"logout","ip":"::1","actor":"admin","success":true}
+{"ts":"2026-03-09T17:09:30.991Z","action":"login_success","ip":"::1","actor":"admin","success":true,"role":"owner"}
+{"ts":"2026-03-09T17:15:14.258Z","action":"login_success","ip":"::1","actor":"admin","success":true,"role":"owner"}
+{"ts":"2026-03-09T17:19:30.805Z","action":"login_success","ip":"::1","actor":"admin","success":true,"role":"owner"}
+{"ts":"2026-03-09T17:24:22.800Z","action":"login_success","ip":"::1","actor":"admin","success":true,"role":"owner"}
+{"ts":"2026-03-09T17:24:47.123Z","action":"login_success","ip":"::1","actor":"gelofish19","success":true,"role":"user"}
+{"ts":"2026-03-09T17:25:33.462Z","action":"login_success","ip":"::1","actor":"gelofish19","success":true,"role":"user"}
+{"ts":"2026-03-09T20:17:16.145Z","action":"login_success","ip":"::1","actor":"gelofish19","success":true,"role":"user"}
+{"ts":"2026-03-09T21:07:04.790Z","action":"login_success","ip":"::ffff:127.0.0.1","actor":"admin","success":true,"role":"owner"}
+{"ts":"2026-03-09T21:07:23.216Z","action":"login_success","ip":"::ffff:127.0.0.1","actor":"admin","success":true,"role":"owner"}
